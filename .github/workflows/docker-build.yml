@@ -136,3 +136,33 @@ jobs:
 
           docker push \
             $ACR_LOGIN_SERVER/cloud-image-processing:latest
+
+      - name: Deploy image to Azure App Service
+        if: github.event_name != 'pull_request'
+        run: |
+          az webapp sitecontainers update \
+            --resource-group cloud_image_project \
+            --name cloud-image-processing-web \
+            --container-name cloud-image-processing \
+            --image "$ACR_LOGIN_SERVER/cloud-image-processing:${{ github.sha }}" \
+            --target-port 5000 \
+            --is-main true \
+            --user-assigned-identity 75ad0977-674d-439a-ba1d-8c5f84faeffa
+
+      - name: Verify deployment
+        if: github.event_name != 'pull_request'
+        run: |
+          URL="https://cloud-image-processing-web-dff8g9bccda2fxea.centralindia-01.azurewebsites.net/"
+
+          for i in {1..30}; do
+            if curl -fsS "$URL/health"; then
+              echo "Deployment successful!"
+              exit 0
+            fi
+
+            echo "Waiting for application to become healthy..."
+            sleep 10
+          done
+
+          echo "Deployment health check failed."
+          exit 1
