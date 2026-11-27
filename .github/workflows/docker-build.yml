@@ -1,0 +1,90 @@
+
+name: Docker Build and Test
+
+# Trigger workflow on pushes and pull requests to main
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+  # Allow manual execution from GitHub Actions
+  workflow_dispatch:
+
+# Minimum required permissions
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+
+    runs-on: ubuntu-latest
+
+    steps:
+
+      # Step 1: Checkout source code
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      # Step 2: Set up Python
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      # Step 3: Install dependencies
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+
+      # Step 4: Check Python syntax
+      - name: Validate Python code
+        run: |
+          python -m compileall -q app.py
+
+      # Step 5: Build Docker image
+      - name: Build Docker image
+        run: |
+          docker build -t cloud-image-processing:${{ github.sha }} .
+
+      # Step 6: Run Docker container
+      - name: Start Docker container
+        run: |
+          docker run -d \
+            --name image-processing-test \
+            -p 5000:5000 \
+            -e WORKERS=2 \
+            -e THREADS=2 \
+            cloud-image-processing:${{ github.sha }}
+
+      # Step 7: Test application health
+      - name: Test health endpoint
+        run: |
+          for i in {1..20}; do
+            if curl -fsS http://localhost:5000/health; then
+              echo "Application is healthy!"
+              exit 0
+            fi
+            sleep 2
+          done
+
+          docker logs image-processing-test
+          exit 1
+
+      # Step 8: Test benchmark endpoint
+      - name: Test benchmark endpoint
+        run: |
+          curl -fsS \
+            "http://localhost:5000/benchmark?intensity=1" \
+            | python -c "import json,sys; d=json.load(sys.stdin); assert d['status']=='success'; print(d)"
+
+      # Step 9: Clean up container
+      - name: Stop Docker container
+        if: always()
+        run: |
+          docker rm -f image-processing-test || true
