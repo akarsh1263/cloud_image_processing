@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Cloud Image Processing</title>
+
+    <link
+        rel="stylesheet"
+        href="{{ url_for('static', filename='style.css') }}"
+    >
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Cloud Image Processing</h1>
+
+    <p class="subtitle">
+        Upload an image and apply different processing operations.
+    </p>
+
+    <form
+        action="/process"
+        method="POST"
+        enctype="multipart/form-data"
+    >
+
+        <!-- Image Upload -->
+
+        <div class="section">
+
+            <label for="image">
+                <strong>Select Image</strong>
+            </label>
+
+            <input
+                type="file"
+                id="image"
+                name="image"
+                accept=".jpg,.jpeg,.png,.webp"
+                required
+            >
+
+        </div>
+
+
+        <!-- Resize -->
+
+        <div class="section">
+
+            <h3>Resize</h3>
+
+            <label for="resize_width">
+                Width (pixels)
+            </label>
+
+            <input
+                type="number"
+                id="resize_width"
+                name="resize_width"
+                value="800"
+                min="100"
+                max="3000"
+            >
+
+        </div>
+
+
+        <!-- Processing -->
+
+        <div class="section">
+
+            <h3>Processing Operations</h3>
+
+            <label class="checkbox">
+                <input
+                    type="checkbox"
+                    name="grayscale"
+                >
+                Grayscale
+            </label>
+
+            <label class="checkbox">
+                <input
+                    type="checkbox"
+                    name="blur"
+                >
+                Gaussian Blur
+            </label>
+
+            <label class="checkbox">
+                <input
+                    type="checkbox"
+                    name="sharpen"
+                >
+                Sharpen
+            </label>
+
+        </div>
+
+
+        <!-- Processing Intensity -->
+
+        <div class="section">
+
+            <h3>Processing Intensity</h3>
+
+            <select name="intensity">
+
+                <option value="1">
+                    Low
+                </option>
+
+                <option value="2">
+                    Medium
+                </option>
+
+                <option value="3">
+                    High
+                </option>
+
+            </select>
+
+            <p class="hint">
+                Higher intensity performs more computational work.
+            </p>
+
+        </div>
+
+
+        <button type="submit">
+            Process Image
+        </button>
+
+    </form>
+
+    <div class="info">
+
+        <h3>Supported Formats</h3>
+
+        <p>
+            JPG, JPEG, PNG and WebP
+        </p>
+
+        <p>
+            Maximum file size: 10 MB
+        </p>
+
+    </div>
+
+</div>
+
+</body>
+
+</html>
