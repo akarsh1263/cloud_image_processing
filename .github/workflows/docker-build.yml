@@ -1,7 +1,6 @@
 
-name: Docker Build and Test
+name: Docker Build and Push to Azure
 
-# Trigger workflow on pushes and pull requests to main
 on:
   push:
     branches:
@@ -11,48 +10,47 @@ on:
     branches:
       - main
 
-  # Allow manual execution from GitHub Actions
   workflow_dispatch:
 
-# Minimum required permissions
 permissions:
   contents: read
+  id-token: write
 
 jobs:
-  build-and-test:
+  build-and-push:
 
     runs-on: ubuntu-latest
 
     steps:
 
-      # Step 1: Checkout source code
+      # 1. Checkout source code
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      # Step 2: Set up Python
+      # 2. Set up Python
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
           python-version: "3.12"
           cache: pip
 
-      # Step 3: Install dependencies
+      # 3. Install dependencies
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
           pip install -r requirements.txt
 
-      # Step 4: Check Python syntax
+      # 4. Validate Python code
       - name: Validate Python code
         run: |
           python -m compileall -q app.py
 
-      # Step 5: Build Docker image
+      # 5. Build Docker image
       - name: Build Docker image
         run: |
           docker build -t cloud-image-processing:${{ github.sha }} .
 
-      # Step 6: Run Docker container
+      # 6. Run Docker container
       - name: Start Docker container
         run: |
           docker run -d \
@@ -62,7 +60,7 @@ jobs:
             -e THREADS=2 \
             cloud-image-processing:${{ github.sha }}
 
-      # Step 7: Test application health
+      # 7. Test health endpoint
       - name: Test health endpoint
         run: |
           for i in {1..20}; do
@@ -76,15 +74,58 @@ jobs:
           docker logs image-processing-test
           exit 1
 
-      # Step 8: Test benchmark endpoint
+      # 8. Test benchmark endpoint
       - name: Test benchmark endpoint
         run: |
           curl -fsS \
             "http://localhost:5000/benchmark?intensity=1" \
             | python -c "import json,sys; d=json.load(sys.stdin); assert d['status']=='success'; print(d)"
 
-      # Step 9: Clean up container
+      # 9. Clean up test container
       - name: Stop Docker container
         if: always()
         run: |
           docker rm -f image-processing-test || true
+
+      # 10. Authenticate with Azure using OIDC
+      - name: Azure Login
+        if: github.event_name != 'pull_request'
+        uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      # 11. Login to Azure Container Registry
+      - name: Login to ACR
+        if: github.event_name != 'pull_request'
+        env:
+          ACR_NAME: ${{ vars.ACR_NAME }}
+        run: |
+          az acr login --name "$ACR_NAME"
+
+          LOGIN_SERVER=$(az acr show \
+            --name "$ACR_NAME" \
+            --query loginServer \
+            --output tsv)
+
+          echo "ACR_LOGIN_SERVER=$LOGIN_SERVER" >> $GITHUB_ENV
+
+      # 12. Tag and push Docker image
+      - name: Push image to ACR
+        if: github.event_name != 'pull_request'
+        run: |
+
+          docker tag \
+            cloud-image-processing:${{ github.sha }} \
+            $ACR_LOGIN_SERVER/cloud-image-processing:${{ github.sha }}
+
+          docker tag \
+            cloud-image-processing:${{ github.sha }} \
+            $ACR_LOGIN_SERVER/cloud-image-processing:latest
+
+          docker push \
+            $ACR_LOGIN_SERVER/cloud-image-processing:${{ github.sha }}
+
+          docker push \
+            $ACR_LOGIN_SERVER/cloud-image-processing:latest
